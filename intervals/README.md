@@ -22,4 +22,4 @@ iPhone's silent switch mutes web audio: switch ringer on to hear the beeps.
 Open the GitHub Pages URL in Safari → Share → *Add to Home Screen*. Works offline after first load.
 Settings and the sound toggle are remembered between visits.
 
-Single dependency-free `index.html`; deployed by `.github/workflows/deploy-pages.yml`.
+Single dependency-free `index.html`. Live at https://patrikbrach.github.io/Prontosaurus/intervals/ (whole repo deployed by `.github/workflows/static.yml`).
