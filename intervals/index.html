@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Intervals">
+<meta name="theme-color" content="#050506">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Intervals</title>
+<style>
+  :root {
+    --bg: #050506;
+    --ink: #f5f6f7;
+    --mist: #a6a9ad;
+    --dim: #5b5e63;
+    --line: rgba(245, 246, 247, 0.12);
+    --work: #ff6a3d;
+    --rest: #34d399;
+    --accent: var(--ink);
+    --stage: min(80vw, 340px, 46dvh);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+    transition: background-color 0.6s ease;
+  }
+  body.p-work { background-color: #240c05; --accent: var(--work); }
+  body.p-rest { background-color: #04190f; --accent: var(--rest); }
+
+  .app {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) 24px calc(env(safe-area-inset-bottom, 0px) + 32px);
+  }
+
+  /* ---------- header ---------- */
+  .top {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .brand {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.42em;
+    text-indent: 0.42em; /* optically recenter tracked caps */
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+  .sound-toggle {
+    position: absolute;
+    right: 0;
+    appearance: none;
+    background: none;
+    border: none;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--dim);
+    padding: 10px 0 10px 14px;
+    cursor: pointer;
+    transition: color 0.3s ease;
+  }
+  .sound-toggle:active { color: var(--ink); }
+  .sound-toggle:focus-visible { outline: 2px solid var(--mist); outline-offset: 2px; }
+
+  /* ---------- stage ---------- */
+  .stage {
+    position: relative;
+    width: var(--stage);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+  }
+  .stage > * { grid-area: 1 / 1; }
+
+  .ring {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    overflow: visible;
+  }
+  .ring .track { stroke: rgba(245, 246, 247, 0.08); }
+  .ring .arc {
+    stroke: var(--accent);
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 0.5s ease, stroke 0.4s ease;
+  }
+  body.is-live .ring .arc,
+  body.is-done .ring .arc { opacity: 0.95; }
+
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    z-index: 1;
+  }
+
+  .phase-word {
+    font-size: calc(var(--stage) * 0.068);
+    font-weight: 600;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    text-transform: uppercase;
+    color: var(--accent);
+    min-height: 1.2em;
+    transition: color 0.4s ease;
+  }
+  body:not(.is-live) .phase-word { color: var(--dim); }
+
+  .clock {
+    font-size: calc(var(--stage) * 0.34);
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    transition: color 0.4s ease, opacity 0.3s ease;
+  }
+  .clock.long  { font-size: calc(var(--stage) * 0.27); }
+  .clock.xlong { font-size: calc(var(--stage) * 0.2); }
+  body.is-live .clock { color: var(--accent); }
+  body.is-paused .clock { opacity: 0.4; }
+
+  .sub {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--mist);
+    font-variant-numeric: tabular-nums;
+    min-height: 1.2em;
+  }
+
+  /* ---------- footer ---------- */
+  .footer {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    min-height: 212px;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+  }
+
+  .settings {
+    width: min(84vw, 320px);
+    border-top: 1px solid var(--line);
+  }
+  .setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .setting-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--mist);
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .setting-value {
+    min-width: 3.4em;
+    text-align: center;
+    font-size: 24px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .step {
+    appearance: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 22px;
+    font-weight: 300;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .step:active { background: var(--ink); color: var(--bg); }
+  .step:focus-visible { outline: 2px solid var(--mist); outline-offset: 2px; }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    text-indent: 0.24em;
+    text-transform: uppercase;
+    padding: 17px 54px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.35s ease, color 0.35s ease, transform 0.15s ease;
+  }
+  .btn:active { background: var(--ink); color: var(--bg); transform: scale(0.97); }
+  .btn:focus-visible { outline: 2px solid var(--mist); outline-offset: 4px; }
+
+  .btn-quiet {
+    border: none;
+    padding: 14px 24px;
+    color: var(--dim);
+    letter-spacing: 0.22em;
+    text-indent: 0.22em;
+    font-size: 12px;
+  }
+  .btn-quiet:active { background: transparent; color: var(--ink); }
+
+  .tagline {
+    font-size: 14px;
+    color: var(--mist);
+    text-align: center;
+    line-height: 1.55;
+  }
+
+  /* ---------- view switching ---------- */
+  .view { transition: opacity 0.4s ease; }
+  .view.hidden {
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    visibility: hidden;
+  }
+
+  /* full-screen colour flash on every work/rest change */
+  .flash {
+    position: fixed;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flash { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+
+  <header class="top">
+    <div class="brand">Intervals</div>
+    <button class="sound-toggle" id="soundBtn" aria-pressed="true">Sound on</button>
+  </header>
+
+  <div class="stage">
+    <svg class="ring" viewBox="0 0 300 300" aria-hidden="true">
+      <circle class="track" cx="150" cy="150" r="146" fill="none" stroke-width="1.5"></circle>
+      <circle class="arc" id="arc" cx="150" cy="150" r="146" fill="none" stroke-width="3"></circle>
+    </svg>
+    <div class="center">
+      <div class="phase-word" id="phaseWord" aria-live="polite">Total</div>
+      <div class="clock" id="clock">13:20</div>
+      <div class="sub" id="sub"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="view" id="setupView">
+      <div class="stack">
+        <div class="settings">
+          <div class="setting">
+            <span class="setting-label">Rest</span>
+            <div class="stepper">
+              <button class="step" data-key="rest" data-dir="-1" aria-label="Less rest">&minus;</button>
+              <output class="setting-value" id="restVal">0:20</output>
+              <button class="step" data-key="rest" data-dir="1" aria-label="More rest">+</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span class="setting-label">Rounds</span>
+            <div class="stepper">
+              <button class="step" data-key="rounds" data-dir="-1" aria-label="Fewer rounds">&minus;</button>
+              <output class="setting-value" id="roundsVal">10</output>
+              <button class="step" data-key="rounds" data-dir="1" aria-label="More rounds">+</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn" id="startBtn">Start</button>
+      </div>
+    </div>
+
+    <div class="view hidden" id="runView">
+      <div class="stack">
+        <button class="btn" id="pauseBtn">Pause</button>
+      </div>
+    </div>
+
+    <div class="view hidden" id="pausedView">
+      <div class="stack">
+        <button class="btn" id="resumeBtn">Resume</button>
+        <button class="btn btn-quiet" id="endBtn">End workout</button>
+      </div>
+    </div>
+
+    <div class="view hidden" id="doneView">
+      <div class="stack">
+        <p class="tagline">Workout complete.</p>
+        <button class="btn" id="againBtn">Again</button>
+        <button class="btn btn-quiet" id="settingsBtn">Settings</button>
+      </div>
+    </div>
+  </div>
+
+</main>
+<div class="flash" id="flash"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var WORK = 60;   // a working round is always one minute
+  var READY = 5;   // short get-ready countdown before the first round
+  var LIMITS = {
+    rest:   { min: 5, max: 300, step: 5, def: 20 },
+    rounds: { min: 1, max: 99,  step: 1, def: 10 }
+  };
+  var LABEL = { ready: 'Get ready', work: 'Work', rest: 'Rest' };
+  var TINT = { idle: '#050506', done: '#050506', ready: '#050506', work: '#240c05', rest: '#04190f' };
+
+  function $(id) { return document.getElementById(id); }
+  var body = document.body;
+  var themeMeta = document.querySelector('meta[name="theme-color"]');
+  var arc = $('arc');
+  var phaseWord = $('phaseWord');
+  var clock = $('clock');
+  var sub = $('sub');
+  var flashEl = $('flash');
+  var soundBtn = $('soundBtn');
+  var views = { setup: $('setupView'), run: $('runView'), paused: $('pausedView'), done: $('doneView') };
+  var outputs = { rest: $('restVal'), rounds: $('roundsVal') };
+
+  var CIRC = 2 * Math.PI * 146;
+  arc.style.strokeDasharray = CIRC;
+  arc.style.strokeDashoffset = 0;
+
+  /* ---------- storage (private mode can throw) ---------- */
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  function readSetting(key) {
+    var L = LIMITS[key];
+    var v = parseInt(load('intervals-' + key), 10);
+    return isNaN(v) ? L.def : Math.min(L.max, Math.max(L.min, v));
+  }
+  var settings = { rest: readSetting('rest'), rounds: readSetting('rounds') };
+
+  /* ---------- session state ---------- */
+  var state = 'setup';  // setup | running | paused | done
+  var plan = [];        // segments: { type, round, start, end } in ms from session start
+  var total = 0;
+  var startAt = 0;      // Date.now() at session start, shifted forward by pauses
+  var pausedAt = 0;
+  var segIdx = -1;
+  var shownSec = -1;
+  var rafId = 0;
+  var wakeLock = null;
+
+  function fmt(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s;
+    return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + ss : m + ':' + ss;
+  }
+
+  function setClock(text) {
+    clock.textContent = text;
+    clock.classList.toggle('long', text.length === 5);
+    clock.classList.toggle('xlong', text.length > 5);
+  }
+
+  function show(name) {
+    for (var k in views) views[k].classList.toggle('hidden', k !== name);
+  }
+
+  function setPhase(p) {
+    body.classList.remove('p-ready', 'p-work', 'p-rest');
+    if (LABEL[p]) body.classList.add('p-' + p);
+    themeMeta.setAttribute('content', TINT[p]);
+  }
+
+  function workoutSeconds() { return settings.rounds * (WORK + settings.rest); }
+
+  function renderSetup() {
+    outputs.rest.textContent = fmt(settings.rest);
+    outputs.rounds.textContent = settings.rounds;
+    phaseWord.textContent = 'Total';
+    setClock(fmt(workoutSeconds()));
+    sub.textContent = settings.rounds + (settings.rounds === 1 ? ' round' : ' rounds') + ' \u00b7 1:00 work';
+  }
+
+  /* ---------- steppers (tap, or hold to repeat) ---------- */
+  function step(key, dir) {
+    var L = LIMITS[key];
+    var v = Math.min(L.max, Math.max(L.min, settings[key] + dir * L.step));
+    if (v === settings[key]) return false;
+    settings[key] = v;
+    save('intervals-' + key, v);
+    renderSetup();
+    return true;
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.step'), function (btn) {
+    var key = btn.getAttribute('data-key');
+    var dir = +btn.getAttribute('data-dir');
+    var delay = 0, repeat = 0;
+    function stop() { clearTimeout(delay); clearInterval(repeat); }
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      e.preventDefault();
+      stop();
+      step(key, dir);
+      delay = setTimeout(function () {
+        repeat = setInterval(function () { if (!step(key, dir)) stop(); }, 80);
+      }, 420);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) {
+      btn.addEventListener(t, stop);
+    });
+    // keyboard activation (pointer taps are handled above)
+    btn.addEventListener('click', function (e) { if (e.detail === 0) step(key, dir); });
+  });
+
+  /* ---------- sound ---------- */
+  var ctx = null;
+  var bus = null;  // all scheduled beeps route through this; disconnect = cancel them
+  var soundOn = load('intervals-sound') !== 'off';
+
+  // [frequency, offset s, duration s, peak gain]
+  var SOUNDS = {
+    pip:  [[880, 0, 0.12, 0.14]],
+    work: [[988, 0, 0.8, 0.2]],
+    rest: [[523, 0, 0.8, 0.2]],
+    done: [[659, 0, 0.18, 0.18], [784, 0.2, 0.18, 0.18], [1047, 0.4, 1, 0.2]]
+  };
+
+  function quiet(p) { if (p && p.catch) p.catch(function () {}); }
+
+  // first call must come from a tap so iOS lets audio through
+  function ensureAudio() {
+    try {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        ctx.onstatechange = function () {
+          // the audio clock stood still while suspended: re-align beeps to real time
+          if (ctx.state === 'running' && state === 'running') scheduleAudio();
+        };
+      }
+      if (ctx.state !== 'running') quiet(ctx.resume());
+    } catch (e) { ctx = null; }
+  }
+
+  function tone(kind, t, dest) {
+    SOUNDS[kind].forEach(function (n) {
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      var s = t + n[1], d = n[2], peak = n[3];
+      o.type = 'square';
+      o.frequency.value = n[0];
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(peak, s + 0.01);
+      g.gain.setValueAtTime(peak, s + d * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+      o.connect(g);
+      g.connect(dest);
+      o.start(s);
+      o.stop(s + d + 0.02);
+    });
+  }
+
+  function dropAudio() {
+    if (!bus) return;
+    try { bus.disconnect(); } catch (e) {}
+    bus = null;
+  }
+
+  // Schedule every remaining beep on the audio clock up front, so they land
+  // exactly on time even if the page is throttled.
+  function scheduleAudio() {
+    dropAudio();
+    if (!soundOn || !ctx || state !== 'running') return;
+    var now = elapsed();
+    var t0 = ctx.currentTime;
+    function at(ms, kind) {
+      var dt = (ms - now) / 1000;
+      if (dt >= 0) tone(kind, t0 + dt, bus);
+    }
+    try {
+      bus = ctx.createGain();
+      bus.connect(ctx.destination);
+      for (var i = 0; i < plan.length; i++) {
+        var end = plan[i].end;
+        var next = plan[i + 1];
+        for (var k = 3; k >= 1; k--) at(end - k * 1000, 'pip');
+        at(end, next ? next.type : 'done');
+      }
+    } catch (e) { bus = null; }
+  }
+
+  function renderSoundBtn() {
+    soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off';
+    soundBtn.setAttribute('aria-pressed', soundOn);
+  }
+
+  /* ---------- feedback ---------- */
+  function buzz(pattern) {
+    if (navigator.vibrate && document.visibilityState === 'visible') {
+      try { navigator.vibrate(pattern); } catch (e) {}
+    }
+  }
+
+  function flash() {
+    if (flashEl.animate) {
+      flashEl.animate([{ opacity: 0.5 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    }
+  }
+
+  function pulse() {
+    if (clock.animate) {
+      clock.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350, easing: 'ease-out' });
+    }
+  }
+
+  function requestWakeLock() {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (lock) {
+      wakeLock = lock;
+      lock.addEventListener('release', function () { if (wakeLock === lock) wakeLock = null; });
+    }).catch(function () { /* unavailable; the timer still works */ });
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) { quiet(wakeLock.release()); wakeLock = null; }
+  }
+
+  /* ---------- timer ---------- */
+  function buildPlan() {
+    plan = [];
+    var t = 0;
+    function add(type, round, sec) {
+      plan.push({ type: type, round: round, start: t, end: t + sec * 1000 });
+      t += sec * 1000;
+    }
+    add('ready', 1, READY);
+    for (var r = 1; r <= settings.rounds; r++) {
+      add('work', r, WORK);
+      add('rest', r, settings.rest);
+    }
+    total = t;
+  }
+
+  // wall-clock based, so a locked screen or throttled tab never loses time
+  function elapsed() { return (state === 'paused' ? pausedAt : Date.now()) - startAt; }
+
+  function start() {
+    ensureAudio();
+    buildPlan();
+    state = 'running';
+    startAt = Date.now();
+    segIdx = -1;
+    body.classList.remove('is-paused', 'is-done');
+    body.classList.add('is-live');
+    show('run');
+    requestWakeLock();
+    scheduleAudio();
+    frame();
+  }
+
+  function frame() {
+    cancelAnimationFrame(rafId);
+    if (state !== 'running') return;
+    var e = elapsed();
+    if (e >= total) { finish(); return; }
+    var i = Math.max(segIdx, 0);
+    while (i < plan.length - 1 && e >= plan[i].end) i++;
+    if (i !== segIdx) enterSegment(i);
+    draw(e);
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function enterSegment(i) {
+    var first = segIdx < 0;
+    segIdx = i;
+    shownSec = -1;
+    var s = plan[i];
+    setPhase(s.type);
+    phaseWord.textContent = LABEL[s.type];
+    sub.textContent = 'Round ' + s.round + ' / ' + settings.rounds;
+    if (!first) {
+      flash();
+      buzz(s.type === 'work' ? [200, 80, 200] : [400]);
+    }
+  }
+
+  function draw(e) {
+    var s = plan[segIdx];
+    var left = s.end - e;
+    var sec = Math.ceil(left / 1000);
+    if (sec !== shownSec) {
+      var prev = shownSec;
+      shownSec = sec;
+      setClock(s.type === 'ready' ? String(sec) : fmt(sec));
+      if (prev !== -1 && sec <= 3) pulse();
+    }
+    arc.style.strokeDashoffset = CIRC * (1 - left / (s.end - s.start));
+  }
+
+  function pause() {
+    if (state !== 'running') return;
+    state = 'paused';
+    pausedAt = Date.now();
+    cancelAnimationFrame(rafId);
+    dropAudio();
+    body.classList.add('is-paused');
+    phaseWord.textContent = 'Paused';
+    show('paused');
+  }
+
+  function resume() {
+    if (state !== 'paused') return;
+    ensureAudio();
+    startAt += Date.now() - pausedAt;
+    state = 'running';
+    body.classList.remove('is-paused');
+    phaseWord.textContent = LABEL[plan[segIdx].type];
+    show('run');
+    requestWakeLock();
+    scheduleAudio();
+    frame();
+  }
+
+  function finish() {
+    state = 'done';
+    cancelAnimationFrame(rafId);
+    releaseWakeLock();
+    // the closing chime is already scheduled on the audio clock
+    body.classList.remove('is-live', 'is-paused');
+    body.classList.add('is-done');
+    setPhase('done');
+    flash();
+    buzz([200, 100, 200, 100, 400]);
+    arc.style.strokeDashoffset = 0;
+    phaseWord.textContent = 'Done';
+    setClock(fmt(workoutSeconds()));
+    sub.textContent = settings.rounds + (settings.rounds === 1 ? ' round' : ' rounds') + ' complete';
+    show('done');
+  }
+
+  function reset() {
+    state = 'setup';
+    cancelAnimationFrame(rafId);
+    dropAudio();
+    releaseWakeLock();
+    body.classList.remove('is-live', 'is-paused', 'is-done');
+    setPhase('idle');
+    arc.style.strokeDashoffset = 0;
+    renderSetup();
+    show('setup');
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (state === 'running' || state === 'paused') requestWakeLock();
+    if (state === 'running') {
+      if (ctx && ctx.state !== 'running') quiet(ctx.resume());
+      scheduleAudio();  // drop beeps queued while asleep, re-align to real time
+      frame();
+    }
+  });
+
+  $('startBtn').addEventListener('click', start);
+  $('againBtn').addEventListener('click', start);
+  $('pauseBtn').addEventListener('click', pause);
+  $('resumeBtn').addEventListener('click', resume);
+  $('endBtn').addEventListener('click', reset);
+  $('settingsBtn').addEventListener('click', reset);
+
+  renderSoundBtn();
+  soundBtn.addEventListener('click', function () {
+    soundOn = !soundOn;
+    save('intervals-sound', soundOn ? 'on' : 'off');
+    renderSoundBtn();
+    if (!soundOn) { dropAudio(); return; }
+    ensureAudio();
+    if (state === 'running') scheduleAudio();
+    else if (ctx) { try { tone('pip', ctx.currentTime + 0.05, ctx.destination); } catch (e) {} }
+  });
+
+  renderSetup();
+
+  // offline support once installed
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
+  // block double-tap zoom on iOS Safari (buttons rely on touch-action instead)
+  var lastTouch = 0;
+  document.addEventListener('touchend', function (e) {
+    var now = Date.now();
+    if (now - lastTouch < 350 && !(e.target.closest && e.target.closest('button'))) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+})();
+</script>
+</body>
+</html>
