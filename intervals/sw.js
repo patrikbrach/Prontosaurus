@@ -1,6 +1,6 @@
 /* Cache-first service worker: instant offline start, updates fetched in the
    background and served on the next launch. Bump CACHE on every release. */
-var CACHE = 'intervals-v1';
+var CACHE = 'intervals-v2';
 var ASSETS = ['.', 'index.html', 'manifest.json', 'icon-512.png', 'icon-180.png'];
 
 self.addEventListener('install', function (e) {

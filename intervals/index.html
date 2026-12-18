@@ -487,8 +487,28 @@
 
   function quiet(p) { if (p && p.catch) p.catch(function () {}); }
 
+  // iPhone: 'playback' makes beeps sound even with the silent switch on.
+  // Trade-off: iOS pauses music from other apps while the timer is running.
+  function setSession(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {}
+  }
+
+  // Suspend the audio engine when no workout is running, so iOS releases
+  // the audio session (and other apps' music can play again).
+  var idleTimer = 0;
+  function sleepAudio(delayMs) {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () {
+      if (!ctx || state === 'running') return;
+      quiet(ctx.suspend());
+      setSession('auto');
+    }, delayMs || 0);
+  }
+
   // first call must come from a tap so iOS lets audio through
   function ensureAudio() {
+    clearTimeout(idleTimer);
+    setSession('playback');
     try {
       if (!ctx) {
         ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -614,6 +634,8 @@
     body.classList.add('is-live');
     show('run');
     requestWakeLock();
+    // a beep inside the tap itself: unlocks iOS audio and confirms sound works
+    if (soundOn && ctx) { try { tone('pip', ctx.currentTime + 0.02, ctx.destination); } catch (e) {} }
     scheduleAudio();
     frame();
   }
@@ -663,6 +685,7 @@
     pausedAt = Date.now();
     cancelAnimationFrame(rafId);
     dropAudio();
+    sleepAudio(0);
     body.classList.add('is-paused');
     phaseWord.textContent = 'Paused';
     show('paused');
@@ -685,7 +708,8 @@
     state = 'done';
     cancelAnimationFrame(rafId);
     releaseWakeLock();
-    // the closing chime is already scheduled on the audio clock
+    // the closing chime is already scheduled on the audio clock; let it ring out
+    sleepAudio(2500);
     body.classList.remove('is-live', 'is-paused');
     body.classList.add('is-done');
     setPhase('done');
@@ -702,6 +726,7 @@
     state = 'setup';
     cancelAnimationFrame(rafId);
     dropAudio();
+    sleepAudio(0);
     releaseWakeLock();
     body.classList.remove('is-live', 'is-paused', 'is-done');
     setPhase('idle');
@@ -732,10 +757,17 @@
     soundOn = !soundOn;
     save('intervals-sound', soundOn ? 'on' : 'off');
     renderSoundBtn();
-    if (!soundOn) { dropAudio(); return; }
+    if (!soundOn) {
+      dropAudio();
+      if (ctx) { clearTimeout(idleTimer); quiet(ctx.suspend()); setSession('auto'); }
+      return;
+    }
     ensureAudio();
     if (state === 'running') scheduleAudio();
-    else if (ctx) { try { tone('pip', ctx.currentTime + 0.05, ctx.destination); } catch (e) {} }
+    else if (ctx) {
+      try { tone('pip', ctx.currentTime + 0.05, ctx.destination); } catch (e) {}
+      sleepAudio(1000);
+    }
   });
 
   renderSetup();

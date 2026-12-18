@@ -15,7 +15,8 @@ A minimalist interval timer web app for the phone, built like *Breathe*.
 
 Beeps are scheduled on the audio clock up front, and time is measured against the wall clock,
 so the timer stays correct even if the screen locks (beeps resume when you unlock).
-iPhone's silent switch mutes web audio: switch ringer on to hear the beeps.
+On iPhone (iOS 17+) the beeps play even with the silent switch on. Trade-off: iOS pauses music from
+other apps while a workout runs; it is released when you pause, end or finish.
 
 ## Install
 
